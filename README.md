@@ -1,68 +1,112 @@
-# Savique: Professional Savings Commitment Protocol
+# 🛡️ Savique Protocol
+**A Purpose-Based Non-Custodial Savings Protocol on Solana**
 
-Savique is a premium, disciplined, on-chain savings platform designed for high-conviction wealth building. It bridges the gap between decentralized assets and real-world financial maturity through cryptographic commitments and verifiable audit trails.
+[![Solana](https://img.shields.io/badge/Solana-Protocol-14F195?logo=solana&logoColor=white)](https://solana.com)
+[![Anchor](https://img.shields.io/badge/Anchor-Framework-000000?logo=rust&logoColor=white)](https://www.anchor-lang.com)
+[![Next.js](https://img.shields.io/badge/Next.js-Frontend-black?logo=next.js&logoColor=white)](https://nextjs.org)
+
+Savique is a decentralized, non-custodial savings application built on Solana that allows users to lock digital assets into purpose-driven "Vaults" for specific financial goals. By leveraging Program Derived Addresses (PDAs) and Associated Token Accounts (ATAs), Savique enforces time-locked savings discipline directly via on-chain smart contracts.
 
 ---
 
 ## 🛑 The Problem
+Saving money consistently can be difficult, especially when funds remain easily accessible in a highly liquid Web3 wallet.
 
-Modern digital wealth is engineered for high liquidity, which often leads to **financial indiscretion**. Traditional wallets make it too easy to "dip into" funds meant for long-term goals or essential expenses like rent, taxes, or business capital.
+* **Spending Before the Right Time:** Without hard commitments, users often spend funds allocated for essential goals (e.g., rent, tuition) before the deadline.
+* **Emotional Market Behavior:** Market volatility can trigger panic selling. Without structural barriers, users liquidate assets during short-term price movements.
+* **No Structural Protection for Savings:** Standard wallets allow instant transfers, lacking the friction needed to encourage disciplined holding.
 
-Furthermore, when users need to prove their financial stability to third parties (landlords, auditors, or banks), they lack a **verifiable, tamper-proof audit trail** that proves they have the discipline to hold and commit capital over time.
+## 💡 The Solution
+Savique introduces **goal-based, time-locked savings spaces (Vaults)**. 
 
----
-
-## ✅ The Solution
-
-Savique provides a **Strategic Commitment Layer** for your capital. By moving beyond simple "storage," it introduces:
-
-1.  **Enforced Discipline**: Funds are cryptographically sealed for a user-defined period, removing the temptation of impulsive spending.
-2.  **Real-World Utility**: Bridge the gap to IRL financial requirements with professional, verifiable reports and digital inheritance.
+Users deposit SPL tokens into a specialized Vault PDA. The tokens are mathematically locked until the specified maturity date. Early withdrawals are mathematically possible but trigger a programmatic **10% penalty**, providing enough friction to discourage impulsive spending while keeping funds accessible for true emergencies.
 
 ---
 
-## ✨ Premium Features (V2)
+## 🏗️ Technical Architecture
 
-### 1. Sinking Fund Protocol (Goal Tracking)
-Users can now set specific financial targets (e.g., "Property Deposit," "Emergency Fund"). The protocol tracks your progress in real-time, visualizing how close you are to your absolute financial freedom.
+Savique is built entirely on the **Solana** blockchain using the **Anchor Framework**, ensuring maximum security, predictability, and performance.
 
-### 2. Flexible Top-Ups
-Unlike static savings contracts, Savique allows you to "fuel" your goals. You can add funds to any active savings plan at any time, compounding your commitment without extending the lock-up period.
+### Core Protocol Design
+* **100% Non-Custodial:** Savique operates without escrow administrators. All Vaults are programmatically controlled PDAs.
+* **Program Derived Addresses (PDAs):** Each savings vault is deterministically generated using `[b"vault", owner_pubkey.as_ref(), purpose.as_bytes()]`. No private key exists for the Vault, meaning assets can only move if the exact instruction conditions (like `timestamp > unlock_time`) are met.
+* **Associated Token Accounts (ATAs):** Deposited assets are securely stored in an ATA owned strictly by the Vault's PDA.
 
-### 3. Emergency Beneficiary Protocol (Inheritance)
-The ultimate peace of mind. Users can designate an emergency beneficiary address. If the owner becomes inactive after the lock period ends, the protocol allows beneficiary to withdraw funds through safety and recovery way ensuring wealth is never lost to the void.
+```mermaid
+graph TD
+    User([User Wallet]) -- "deposit(amount)" --> Program[Savique Anchor Program]
+    Program -- "transfer" --> VaultATA[(Vault SPL Token Account)]
+    VaultATA -- "Owned by" --> VaultPDA[Vault State PDA]
+    
+    User -- "withdraw()" --> Program
+    Program -- "Checks clock_sysvar" --> VaultPDA
+    VaultPDA -- "If mature: transfer" --> User
+```
 
-### 4. Professional Notification System
-Stay connected to your wealth. Savique integrates an automated notification system that sends:
-*   **Transaction Confirmations**: Instant receipts via email.
-*   **Maturity Alerts**: Notifications when your capital is ready for deployment.
-*   **Security Warnings**: Alerts for any unauthorized early withdrawal attempts.
+### Core Instructions
+The Anchor smart contract exposes four primary instructions:
 
-### 5. Financial Intelligence & TVL Dashboard
-A visual command center for tracking Total Value Locked (TVL) and wealth trajectories.
-*   **Proof of Reserves**: Real-time transparency of all capital secured by the protocol.
-*   **Audit Distribution**: Categorized view of all financial proofs and receipts.
+1. `create_vault`: Derives the vault PDA, initializes the state (`VaultAccount`), creates the vault ATA, and transfers the initial SPL token deposit.
+2. `deposit`: Allows incremental funding of an existing active vault without resetting the maturity date.
+3. `withdraw`: Executes a zero-penalty withdrawal, transferring the total balance back to the owner *only* if `Clock::get()?.unix_timestamp >= vault.unlock_date`.
+4. `break_vault`: Executes an early withdrawal, calculating a 10% penalty fee and returning the remaining 90% of the principal to the user.
 
----
+### On-Chain vs Off-Chain State
+* **On-Chain (Source of Truth):** Balances, owner public keys, token mints, unlock timestamps, and penalty logic are stored in the `VaultAccount` struct on Solana.
+* **Off-Chain (UX Optimization):** A lightweight Firebase caching layer stores UI-specific metadata (goal names, transaction histories) to provide sub-second dashboard load times without spamming the RPC node. 
 
-## 🏗️ Technical Stack
-
-*   **Network**: Flare Coston2 (Low-latency, high-security L1).
-*   **Persistence**: Firebase for user profiles and professional notification routing.
-*   **Standard**: OpenZeppelin-standard smart contracts for non-custodial security.
-
----
-
-## ⚙️ Getting Started
-
-1.  **Install Dependencies**: `npm install`
-2.  **Environment Setup**:
-    *   `FIREBASE_CONFIG`: For persistence and profiles.
-    *   `RESEND_API_KEY`: For professional email notifications.
-3.  **Launch**: `npm run dev`
+### Beneficiary Recovery System
+To prevent permanent loss of funds due to lost keys, Savique implements a **Beneficiary Recovery Protocol**. When initializing a Vault, users designate a fallback public key. If a vault matures and remains untouched past a grace period, the beneficiary can permissionlessly claim the locked funds.
 
 ---
 
-## 🌐 On-Chain Verification
-The `VaultFactory` is currently deployed and verified on **Flare Coston2**:
-`0x4E70a85B1553ef34128C13C52B81A5862e4A11Dc`
+## 🚀 Quickstart & Deployment
+
+### Prerequisites
+* Rust 1.70.0+ & Cargo
+* Solana CLI tools (`v1.16+`)
+* Anchor CLI (`v0.30.1+`)
+* Node.js (`v18+`)
+
+### 1. Build & Deploy the Solana Program
+```bash
+# Navigate to the Solana workspace
+cd solana
+
+# Build the Anchor program
+anchor build
+
+# Get the local Program ID and update Anchor.toml & lib.rs
+anchor keys list
+
+# Deploy to Devnet
+anchor deploy --provider.cluster devnet
+```
+
+### 2. Run the Frontend Dashboard
+```bash
+# Install dependencies
+npm install
+
+# Copy environment variables
+cp .env.example .env.local
+# Update NEXT_PUBLIC_PROGRAM_ID with your deployed contract address
+
+# Start the Next.js app
+npm run dev
+```
+
+---
+
+## 🔮 Future Roadmap
+* **Yield-Bearing Vaults:** Routing idle locked assets into Solana DeFi protocols (like Kamino or Marginfi) to generate yield while locked.
+* **Automated DCA:** Scheduled recurring deposits from user wallets into Vault PDAs.
+* **Shared Vaults:** Multi-signature savings goals for families or DAOs.
+* **Zero-Knowledge Savings Proofs:** Generate verifiable cryptographic proofs of held funds (for housing applications or proof-of-reserves) without revealing the user's primary wallet address.
+
+---
+
+## 🔗 Links
+* **Live App (Devnet):** [https://savique-8ck4tpyk0-elite-tchs-projects.vercel.app/](https://savique-8ck4tpyk0-elite-tchs-projects.vercel.app/)
+* **Devnet Contract Address:** `EXfgq3u62BMSyPDT9hvyfYUCjEGuTcbq1ftkydqttAyA`
+* **Contact:** izuchukwujohnbosco95@gmail.com
